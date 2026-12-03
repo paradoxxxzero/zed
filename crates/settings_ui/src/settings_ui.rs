@@ -36,6 +36,7 @@ use std::{
     sync::{Arc, LazyLock, RwLock},
     time::Duration,
 };
+use theme::{GlobalTheme, ProjectTint, WindowProjectTint, set_window_tint};
 use theme_settings::ThemeSettings;
 use ui::{
     Banner, ContextMenu, Divider, DropdownMenu, DropdownStyle, IconButtonShape, KeyBinding,
@@ -621,6 +622,7 @@ fn init_renderers(cx: &mut App) {
         .add_basic_renderer::<NonZero<usize>>(render_editable_number_field)
         .add_basic_renderer::<NonZeroU32>(render_editable_number_field)
         .add_basic_renderer::<settings::CodeFade>(render_editable_number_field)
+        .add_basic_renderer::<settings::ProjectTint>(render_editable_number_field)
         .add_basic_renderer::<settings::DelayMs>(render_editable_number_field)
         .add_basic_renderer::<settings::FontWeightContent>(render_editable_number_field)
         .add_basic_renderer::<settings::PixelSetting>(render_editable_number_field)
@@ -847,6 +849,18 @@ pub fn open_skill_creator(
     });
 }
 
+/// The settings window has no project of its own, so it follows the tint of
+/// the workspace window it was opened from. This must not be called while that
+/// window is being updated, hence the callers defer it.
+fn originating_window_tint(
+    workspace_handle: Option<&WindowHandle<MultiWorkspace>>,
+    cx: &mut App,
+) -> Option<ProjectTint> {
+    workspace_handle?
+        .update(cx, |_, window, cx| window.project_tint(cx))
+        .ok()?
+}
+
 fn open_settings_editor_with(
     workspace_handle: Option<WindowHandle<MultiWorkspace>>,
     cx: &mut App,
@@ -868,11 +882,22 @@ fn open_settings_editor_with(
                 callback(settings_window, window, cx);
             })
             .ok();
+        cx.defer(move |cx| {
+            let tint = originating_window_tint(workspace_handle.as_ref(), cx);
+            existing_window
+                .update(cx, |_, window, cx| {
+                    if set_window_tint(window, tint, cx) {
+                        window.refresh();
+                    }
+                })
+                .ok();
+        });
         return;
     }
 
     // We have to defer this to get the workspace off the stack.
     cx.defer(move |cx| {
+        let tint = originating_window_tint(workspace_handle.as_ref(), cx);
         let current_rem_size: f32 = theme_settings::ThemeSettings::get_global(cx)
             .ui_font_size(cx)
             .into();
@@ -920,6 +945,7 @@ fn open_settings_editor_with(
                 ..Default::default()
             },
             |window, cx| {
+                set_window_tint(window, tint, cx);
                 let settings_window =
                     cx.new(|cx| SettingsWindow::new(workspace_handle, window, cx));
                 settings_window.update(cx, |settings_window, cx| {
@@ -1813,6 +1839,12 @@ impl SettingsWindow {
                 return;
             }
             this.update_matches(cx);
+        })
+        .detach();
+
+        cx.observe_global_in::<GlobalTheme>(window, |_, window, cx| {
+            let tint = window.project_tint(cx);
+            set_window_tint(window, tint, cx);
         })
         .detach();
 

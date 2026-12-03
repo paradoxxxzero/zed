@@ -14,7 +14,7 @@ use util::serde::default_true;
 
 use crate::{
     AllLanguageSettingsContent, DelayMs, ExtendingVec, ParseStatus, ProjectTerminalSettingsContent,
-    RootUserSettings, SaturatingBool, SplicingVec, fallible_options,
+    ProjectTint, RootUserSettings, SaturatingBool, SplicingVec, fallible_options,
 };
 
 #[with_fallible_options]
@@ -85,12 +85,31 @@ pub struct ProjectSettingsContent {
     ///
     /// Default: false
     pub disable_ai: Option<SaturatingBool>,
+    /// Whether to tint the colors of project windows based on the project.
+    ///
+    /// Default: false
+    pub tint_window_by_project: Option<bool>,
+
+    /// Whether to pick the project window tint hue from the project's name
+    /// instead of using `project_tint_hue`.
+    ///
+    /// Default: true
+    pub project_tint_auto_hue: Option<bool>,
+    /// Hue of the project window tint, from 0.0 to 1.0.
+    /// Only used when `project_tint_auto_hue` is false.
+    #[schemars(range(min = 0.0, max = 1.0))]
+    pub project_tint_hue: Option<ProjectTint>,
+    /// How strongly window chrome is pulled toward the project tint hue.
+    /// 0.0 disables the tint, 1.0 is the strongest tint.
+    #[schemars(range(min = 0.0, max = 1.0))]
+    pub project_tint_strength: Option<ProjectTint>,
 }
 
 crate::fallible_options::flattened_deserialize!(ProjectSettingsContent {
     sections: { all_languages, worktree },
     options: {
         terminal, context_server_timeout, load_direnv, git_hosting_providers, disable_ai,
+        tint_window_by_project, project_tint_auto_hue, project_tint_hue, project_tint_strength,
     },
     defaults: { lsp, dap, context_servers },
 });

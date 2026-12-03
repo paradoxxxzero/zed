@@ -1656,6 +1656,12 @@ impl App {
         self.find_display(display_id?)
     }
 
+    /// Returns the id of the window that is currently being updated or drawn,
+    /// if any. During a window's render this is that window.
+    pub fn updating_window_id(&self) -> Option<WindowId> {
+        self.window_update_stack.last().map(|entry| entry.window_id)
+    }
+
     pub(crate) fn active_window_placement(&self) -> Option<(Option<DisplayId>, WindowBounds)> {
         let window_id = self.active_window()?.window_id();
 

@@ -79,6 +79,15 @@ pub struct ProjectSettings {
 
     /// Configuration for session-related features
     pub session: SessionSettings,
+
+    /// Whether to tint the window background based on the active project
+    pub tint_window_by_project: bool,
+    /// Whether the tint hue is picked from the project's name.
+    pub project_tint_auto_hue: bool,
+    /// Fixed tint hue, used when `project_tint_auto_hue` is false.
+    pub project_tint_hue: f32,
+    /// How strongly window chrome is pulled toward the tint hue.
+    pub project_tint_strength: f32,
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -893,6 +902,10 @@ impl Settings for ProjectSettings {
                 restore_unsaved_buffers: content.session.unwrap().restore_unsaved_buffers.unwrap(),
                 trust_all_worktrees: content.session.unwrap().trust_all_worktrees.unwrap(),
             },
+            tint_window_by_project: project.tint_window_by_project.unwrap_or(false),
+            project_tint_auto_hue: project.project_tint_auto_hue.unwrap_or(true),
+            project_tint_hue: project.project_tint_hue.unwrap().0.clamp(0.0, 1.0),
+            project_tint_strength: project.project_tint_strength.unwrap().0.clamp(0.0, 1.0),
         }
     }
 }

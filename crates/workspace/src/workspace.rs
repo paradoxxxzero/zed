@@ -131,7 +131,7 @@ use std::{
     cmp,
     collections::VecDeque,
     env,
-    hash::Hash,
+    hash::{DefaultHasher, Hash, Hasher},
     path::{Path, PathBuf},
     process::ExitStatus,
     rc::Rc,
@@ -142,7 +142,7 @@ use std::{
     time::Duration,
 };
 use task::{DebugScenario, SharedTaskContext, SpawnInTerminal};
-use theme::{ActiveTheme, SystemAppearance};
+use theme::{ActiveTheme, GlobalTheme, ProjectTint, SystemAppearance, set_window_tint};
 use theme_settings::ThemeSettings;
 pub use toolbar::{
     PaneSearchBarCallbacks, Toolbar, ToolbarItemEvent, ToolbarItemLocation, ToolbarItemView,
@@ -1823,10 +1823,21 @@ impl Workspace {
             .detach();
         }
 
+        cx.observe_global_in::<SettingsStore>(window, |this, window, cx| {
+            this.update_window_tint(window, cx);
+        })
+        .detach();
+
+        cx.observe_global_in::<GlobalTheme>(window, |this, window, cx| {
+            this.update_window_tint(window, cx);
+        })
+        .detach();
+
         cx.subscribe_in(&project, window, move |this, _, event, window, cx| {
             match event {
                 project::Event::RemoteIdChanged(_) => {
                     this.update_window_title(window, cx);
+                    this.update_window_tint(window, cx);
                 }
 
                 project::Event::CollaboratorLeft(peer_id) => {
@@ -1835,12 +1846,14 @@ impl Workspace {
 
                 &project::Event::WorktreeRemoved(_) => {
                     this.update_window_title(window, cx);
+                    this.update_window_tint(window, cx);
                     this.serialize_workspace(window, cx);
                     this.update_history(cx);
                 }
 
                 &project::Event::WorktreeAdded(id) => {
                     this.update_window_title(window, cx);
+                    this.update_window_tint(window, cx);
                     if this
                         .project()
                         .read(cx)
@@ -2146,6 +2159,7 @@ impl Workspace {
 
         cx.defer_in(window, move |this, window, cx| {
             this.update_window_title(window, cx);
+            this.update_window_tint(window, cx);
             this.show_initial_notifications(cx);
         });
 
@@ -2533,6 +2547,20 @@ impl Workspace {
 
     pub fn project_group_key(&self, cx: &App) -> ProjectGroupKey {
         self.project.read(cx).project_group_key(cx)
+    }
+
+    fn resolve_project_settings<'a>(&self, cx: &'a App) -> &'a ProjectSettings {
+        let project = self.project().read(cx);
+
+        let location =
+            project
+                .visible_worktrees(cx)
+                .next()
+                .map(|worktree| settings::SettingsLocation {
+                    worktree_id: worktree.read(cx).id(),
+                    path: RelPath::empty(),
+                });
+        ProjectSettings::get(location, cx)
     }
 
     pub fn weak_handle(&self) -> WeakEntity<Self> {
@@ -6948,6 +6976,45 @@ impl Workspace {
         }
 
         self.update_window_title(window, cx);
+        self.update_window_tint(window, cx);
+    }
+
+    fn update_window_tint(&mut self, window: &mut Window, cx: &mut App) {
+        if !self.owns_window_chrome() {
+            return;
+        }
+        let settings = self.resolve_project_settings(cx);
+        let tint = settings.tint_window_by_project.then(|| ProjectTint {
+            hue: if settings.project_tint_auto_hue {
+                self.project_name_hue(cx)
+            } else {
+                settings.project_tint_hue
+            },
+            strength: settings.project_tint_strength,
+        });
+        if set_window_tint(window, tint, cx) {
+            window.refresh();
+        }
+    }
+
+    /// Picks one of a fixed set of evenly spread hues based on the names of
+    /// the project's root folders. Hashing onto a small palette avoids
+    /// near-identical hues for similar names, and using names rather than full
+    /// paths gives different checkouts of one project the same color.
+    fn project_name_hue(&self, cx: &App) -> f32 {
+        const HUE_COUNT: u64 = 12;
+        const HUE_OFFSET: f32 = 0.5 / HUE_COUNT as f32;
+
+        let mut names = self
+            .project()
+            .read(cx)
+            .visible_worktrees(cx)
+            .map(|worktree| worktree.read(cx).root_name().as_unix_str().to_string())
+            .collect::<Vec<_>>();
+        names.sort();
+        let mut hasher = DefaultHasher::new();
+        names.hash(&mut hasher);
+        (hasher.finish() % HUE_COUNT) as f32 / HUE_COUNT as f32 + HUE_OFFSET
     }
 
     /// Whether this workspace may write the platform window's title and edited
@@ -7158,6 +7225,7 @@ impl Workspace {
 
         self.window_edited = self.is_window_edited(cx);
         window.set_window_edited(self.window_edited);
+        self.update_window_tint(window, cx);
     }
 
     fn update_item_dirty_state(

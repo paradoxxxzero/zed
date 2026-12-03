@@ -554,7 +554,7 @@ fn general_page(cx: &App) -> SettingsPage {
 }
 
 fn appearance_page() -> SettingsPage {
-    fn theme_section() -> [SettingsPageItem; 3] {
+    fn theme_section() -> [SettingsPageItem; 4] {
         [
             SettingsPageItem::SectionHeader("Theme"),
             SettingsPageItem::DynamicItem(DynamicItem {
@@ -916,6 +916,71 @@ fn appearance_page() -> SettingsPage {
                         ],
                     }
                 }).collect(),
+            }),
+            SettingsPageItem::DynamicItem(DynamicItem {
+                            discriminant: SettingItem {
+                title: "Tint windows per project",
+                description: "Whether to tint the colors of project windows based on the project.",
+                field: Box::new(SettingField {
+                    organization_override: None,
+                    json_path: Some("tint_window_by_project"),
+                    pick: |settings_content| settings_content.project.tint_window_by_project.as_ref(),
+                    write: |settings_content, value, _| {
+                        settings_content.project.tint_window_by_project = value;
+                    },
+                }),
+                metadata: None,
+                files: USER | PROJECT,
+                            },
+                pick_discriminant: |settings_content| {
+                settings_content.project.tint_window_by_project.map(usize::from)
+              }, fields: vec![
+                vec![],
+vec![
+            SettingItem {
+                title: "Automatic project tint hue",
+                description: "Whether to pick the tint hue from the project's name instead of using the hue below.",
+                field: Box::new(SettingField {
+                    organization_override: None,
+                    json_path: Some("project_tint_auto_hue"),
+                    pick: |settings_content| settings_content.project.project_tint_auto_hue.as_ref(),
+                    write: |settings_content, value, _| {
+                        settings_content.project.project_tint_auto_hue = value;
+                    },
+                }),
+                metadata: None,
+                files: USER | PROJECT,
+            },
+            SettingItem {
+                title: "Project tint hue",
+                description: "Hue of the project tint (0.0-1.0). Only used when the automatic hue is off.",
+                field: Box::new(SettingField {
+                    organization_override: None,
+                    json_path: Some("project_tint_hue"),
+                    pick: |settings_content| settings_content.project.project_tint_hue.as_ref(),
+                    write: |settings_content, value, _| {
+                        settings_content.project.project_tint_hue = value;
+                    },
+                }),
+                metadata: None,
+                files: USER | PROJECT,
+            },
+            SettingItem {
+                title: "Project tint strength",
+                description: "How strongly window chrome is pulled toward the project's tint hue (0.0-1.0).",
+                field: Box::new(SettingField {
+                    organization_override: None,
+                    json_path: Some("project_tint_strength"),
+                    pick: |settings_content| settings_content.project.project_tint_strength.as_ref(),
+                    write: |settings_content, value, _| {
+                        settings_content.project.project_tint_strength = value;
+                    },
+                }),
+                metadata: None,
+                files: USER | PROJECT,
+            },
+],
+],
             }),
         ]
     }

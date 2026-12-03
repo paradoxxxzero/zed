@@ -15,6 +15,7 @@ mod fallback_themes;
 mod font_family_cache;
 mod icon_theme;
 mod icon_theme_schema;
+mod project_tint;
 mod registry;
 mod scale;
 mod schema;
@@ -39,6 +40,7 @@ pub use crate::fallback_themes::{apply_status_color_defaults, apply_theme_color_
 pub use crate::font_family_cache::*;
 pub use crate::icon_theme::*;
 pub use crate::icon_theme_schema::*;
+pub use crate::project_tint::*;
 pub use crate::registry::*;
 pub use crate::scale::*;
 pub use crate::schema::*;
@@ -152,7 +154,7 @@ pub trait ActiveTheme {
 
 impl ActiveTheme for App {
     fn theme(&self) -> &Arc<Theme> {
-        GlobalTheme::theme(self)
+        crate::project_tint::updating_window_theme(self).unwrap_or_else(|| GlobalTheme::theme(self))
     }
 }
 

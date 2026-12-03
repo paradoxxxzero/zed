@@ -306,6 +306,7 @@ impl VsCodeSettings {
             lsp_document_links: self.read_bool("editor.links"),
             lsp_highlight_debounce: None,
             middle_click_paste: None,
+            hash_highlighting: None,
             minimap: self.minimap_content(),
             minimum_contrast_for_highlights: None,
             multi_cursor_modifier: self.read_enum("editor.multiCursorModifier", |s| match s {

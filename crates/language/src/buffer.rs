@@ -5651,9 +5651,9 @@ impl<'a> BufferChunks<'a> {
                         && let Some(capture_id) = highlights.highlight_maps[capture.grammar_index]
                             .get(CaptureId(capture.index))
                     {
-                        let hash = self.buffer_snapshot.map(|buffer| {
-                            hash_text_in_range(buffer, capture.node.byte_range())
-                        });
+                        let hash = self
+                            .buffer_snapshot
+                            .map(|buffer| hash_text_in_range(buffer, capture.node.byte_range()));
                         highlights.stack.push((next_capture_end, capture_id, hash));
                     }
                     highlights.next_capture.take();
@@ -5766,12 +5766,29 @@ impl<'a> BufferChunks<'a> {
 /// Maps the text of a highlighted token to a stable value in `0.0..=1.0`,
 /// used to give identical identifiers the same color.
 fn hash_text_in_range(buffer: &BufferSnapshot, range: Range<usize>) -> f32 {
+    if range.len() > MAX_HASHED_TOKEN_BYTES {
+        return 0.0;
+    }
     let mut hasher = DefaultHasher::new();
     for chunk in buffer.text_for_range(range) {
         hasher.write(chunk.as_bytes());
     }
-    ((hasher.finish() as f64) / (u64::MAX as f64)) as f32
+    hash_to_unit(hasher.finish())
 }
+
+/// Hashes a token the same way highlighted chunks do.
+pub fn hash_text(text: &str) -> f32 {
+    let mut hasher = DefaultHasher::new();
+    hasher.write(text.as_bytes());
+    hash_to_unit(hasher.finish())
+}
+
+fn hash_to_unit(hash: u64) -> f32 {
+    ((hash as f64) / (u64::MAX as f64)) as f32
+}
+
+/// Tokens longer than this are not identifiers worth coloring, so they are not hashed.
+const MAX_HASHED_TOKEN_BYTES: usize = 64;
 
 impl<'a> Iterator for BufferChunks<'a> {
     type Item = Chunk<'a>;
@@ -5801,9 +5818,9 @@ impl<'a> Iterator for BufferChunks<'a> {
                     let highlight_id = highlights.highlight_maps[capture.grammar_index]
                         .get(CaptureId(capture.index));
                     if let Some(highlight_id) = highlight_id {
-                        let hash = self.buffer_snapshot.map(|buffer| {
-                            hash_text_in_range(buffer, capture.node.byte_range())
-                        });
+                        let hash = self
+                            .buffer_snapshot
+                            .map(|buffer| hash_text_in_range(buffer, capture.node.byte_range()));
                         highlights
                             .stack
                             .push((capture.node.end_byte(), highlight_id, hash));

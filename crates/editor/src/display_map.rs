@@ -1896,13 +1896,26 @@ impl DisplaySnapshot {
         )
     }
 
-    #[instrument(skip_all)]
     pub fn highlighted_chunks<'a>(
         &'a self,
         display_rows: Range<DisplayRow>,
         language_aware: LanguageAwareStyling,
         editor_style: &'a EditorStyle,
     ) -> impl Iterator<Item = HighlightedChunk<'a>> {
+        self.highlighted_chunks_with_hash(display_rows, language_aware, editor_style, None)
+    }
+
+    #[instrument(skip_all)]
+    pub fn highlighted_chunks_with_hash<'a>(
+        &'a self,
+        display_rows: Range<DisplayRow>,
+        language_aware: LanguageAwareStyling,
+        editor_style: &'a EditorStyle,
+        hash_highlighting: Option<&crate::editor_settings::HashHighlighting>,
+    ) -> impl Iterator<Item = HighlightedChunk<'a>> {
+        let mut hash_palette = hash_highlighting
+            .filter(|settings| settings.enabled)
+            .map(|settings| HashPalette::new(settings, editor_style));
         self.chunks(
             display_rows,
             language_aware,
@@ -1922,30 +1935,16 @@ impl DisplaySnapshot {
                     .syntax_highlight_id
                     .and_then(|id| editor_style.syntax.get(id).cloned());
 
-                let hash_style = chunk
-                    .hash
-                    .zip(chunk.syntax_highlight_id)
-                    .zip(syntax_highlight_style)
-                    .and_then(|((hash, id), syntax_highlight_style)| {
-                        let name = editor_style.syntax.get_capture_name(id)?;
-                        if !name
-                            .split('.')
-                            .any(|part| matches!(part, "parameter" | "property" | "variable"))
-                        {
-                            return None;
-                        }
-                        let attribute_style = editor_style.syntax.style_for_name("attribute");
-                        let attribute_color = attribute_style.and_then(|style| style.color);
-                        Some(HighlightStyle {
-                            color: Some(gpui::Hsla {
-                                h: hash,
-                                s: attribute_color.map_or(0.9, |color| color.s),
-                                l: attribute_color.map_or(0.8, |color| color.l),
-                                a: 1.0,
-                            }),
-                            ..syntax_highlight_style
-                        })
-                    });
+                let hash_style = hash_palette.as_mut().and_then(|palette| {
+                    let hash = chunk.hash?;
+                    let id = chunk.syntax_highlight_id?;
+                    let syntax_highlight_style = syntax_highlight_style?;
+                    let color = palette.color(hash, id, &editor_style.syntax)?;
+                    Some(HighlightStyle {
+                        color: Some(color),
+                        ..syntax_highlight_style
+                    })
+                });
 
                 let chunk_highlight = chunk.highlight_style.map(|chunk_highlight| {
                     HighlightStyle {
@@ -4986,4 +4985,137 @@ pub mod tests {
             )
         })
     }
+}
+
+const HASH_PALETTE_BUCKETS: usize = 256;
+
+/// Resolves hash values to colors for one render pass. Colors are memoized per hue bucket
+/// and per syntax id, since a pass touches few distinct identifiers but many chunks.
+struct HashPalette {
+    syntax_types: Vec<String>,
+    ignore_syntax_types: Vec<String>,
+    dimmed_hashes: Vec<f32>,
+    dimmed_chroma_factor: f32,
+    lightness: f32,
+    chroma: f32,
+    colors: Vec<Option<Hsla>>,
+    dimmed_colors: Vec<Option<Hsla>>,
+    eligible_ids: collections::HashMap<usize, bool>,
+}
+
+impl HashPalette {
+    fn new(
+        settings: &crate::editor_settings::HashHighlighting,
+        editor_style: &EditorStyle,
+    ) -> Self {
+        let lightness = settings.lightness.unwrap_or_else(|| {
+            if editor_style.background.l < 0.5 {
+                0.78
+            } else {
+                0.48
+            }
+        });
+        Self {
+            syntax_types: settings.syntax_types.clone(),
+            ignore_syntax_types: settings.ignore_syntax_types.clone(),
+            dimmed_hashes: settings
+                .dimmed_names
+                .iter()
+                .map(|name| language::hash_text(name))
+                .collect(),
+            dimmed_chroma_factor: settings.dimmed_chroma_factor.clamp(0.0, 1.0),
+            lightness: lightness.clamp(0.0, 1.0),
+            chroma: settings.chroma.max(0.0),
+            colors: vec![None; HASH_PALETTE_BUCKETS],
+            dimmed_colors: vec![None; HASH_PALETTE_BUCKETS],
+            eligible_ids: collections::HashMap::default(),
+        }
+    }
+
+    fn color(
+        &mut self,
+        hash: f32,
+        id: language::HighlightId,
+        syntax: &theme::SyntaxTheme,
+    ) -> Option<Hsla> {
+        let id_key: usize = id.into();
+        let eligible = match self.eligible_ids.get(&id_key) {
+            Some(eligible) => *eligible,
+            None => {
+                let eligible = syntax.get_capture_name(id).is_some_and(|name| {
+                    name.split('.')
+                        .any(|part| self.syntax_types.iter().any(|t| t == part))
+                        && !self.ignore_syntax_types.iter().any(|ignored| {
+                            name == ignored
+                                || name
+                                    .strip_prefix(ignored.as_str())
+                                    .is_some_and(|rest| rest.starts_with('.'))
+                        })
+                });
+                self.eligible_ids.insert(id_key, eligible);
+                eligible
+            }
+        };
+        if !eligible {
+            return None;
+        }
+
+        let bucket = ((hash * HASH_PALETTE_BUCKETS as f32) as usize).min(HASH_PALETTE_BUCKETS - 1);
+        let dimmed = self.dimmed_hashes.contains(&hash);
+        let (lightness, chroma) = (self.lightness, self.chroma);
+        let (cache, chroma) = if dimmed {
+            (&mut self.dimmed_colors, chroma * self.dimmed_chroma_factor)
+        } else {
+            (&mut self.colors, chroma)
+        };
+        let slot = cache.get_mut(bucket)?;
+        Some(*slot.get_or_insert_with(|| {
+            oklch_to_hsla(
+                lightness,
+                chroma,
+                (bucket as f32 + 0.5) / HASH_PALETTE_BUCKETS as f32 * 360.0,
+            )
+        }))
+    }
+}
+
+/// Converts an OKLCH color to sRGB, reducing chroma until it fits the gamut.
+fn oklch_to_hsla(lightness: f32, chroma: f32, hue_degrees: f32) -> Hsla {
+    let hue = hue_degrees.to_radians();
+    let mut chroma = chroma;
+    for _ in 0..8 {
+        let a = chroma * hue.cos();
+        let b = chroma * hue.sin();
+        let l = (lightness + 0.396_337_78 * a + 0.215_803_76 * b).powi(3);
+        let m = (lightness - 0.105_561_346 * a - 0.063_854_17 * b).powi(3);
+        let s = (lightness - 0.089_484_18 * a - 1.291_485_5 * b).powi(3);
+        let linear = [
+            4.076_741_7 * l - 3.307_711_6 * m + 0.230_969_93 * s,
+            -1.268_438 * l + 2.609_757_4 * m - 0.341_319_4 * s,
+            -0.004_196_086 * l - 0.703_418_6 * m + 1.707_614_7 * s,
+        ];
+        if linear
+            .iter()
+            .all(|channel| (-0.001..=1.001).contains(channel))
+            || chroma < 0.001
+        {
+            let encode = |channel: f32| {
+                let channel = channel.clamp(0.0, 1.0);
+                if channel <= 0.003_130_8 {
+                    12.92 * channel
+                } else {
+                    1.055 * channel.powf(1.0 / 2.4) - 0.055
+                }
+            };
+            return gpui::Rgba {
+                r: encode(linear[0]),
+                g: encode(linear[1]),
+                b: encode(linear[2]),
+                a: 1.0,
+            }
+            .into();
+        }
+        chroma *= 0.8;
+    }
+    gpui::black()
 }

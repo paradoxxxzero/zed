@@ -3242,7 +3242,13 @@ impl EditorElement {
                 tree_sitter: use_tree_sitter,
                 diagnostics: snapshot.display_snapshot.diagnostics_visible(),
             };
-            let chunks = snapshot.highlighted_chunks(rows.clone(), language_aware, style);
+            let hash_highlighting = EditorSettings::get_global(cx).hash_highlighting.clone();
+            let chunks = snapshot.highlighted_chunks_with_hash(
+                rows.clone(),
+                language_aware,
+                style,
+                Some(&hash_highlighting),
+            );
             LineWithInvisibles::from_chunks(
                 chunks,
                 style,
@@ -10952,7 +10958,13 @@ pub fn layout_line(
         tree_sitter: use_tree_sitter,
         diagnostics: snapshot.display_snapshot.diagnostics_visible(),
     };
-    let chunks = snapshot.highlighted_chunks(row..row + DisplayRow(1), language_aware, style);
+    let hash_highlighting = EditorSettings::get_global(cx).hash_highlighting.clone();
+    let chunks = snapshot.highlighted_chunks_with_hash(
+        row..row + DisplayRow(1),
+        language_aware,
+        style,
+        Some(&hash_highlighting),
+    );
     LineWithInvisibles::from_chunks(
         chunks,
         style,

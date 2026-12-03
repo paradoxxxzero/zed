@@ -72,6 +72,8 @@ pub struct EditorSettingsContent {
     pub scrollbar: Option<ScrollbarContent>,
     /// Minimap related settings
     pub minimap: Option<MinimapContent>,
+    /// Hash highlighting related settings
+    pub hash_highlighting: Option<HashHighlightingContent>,
     /// Gutter related settings
     pub gutter: Option<GutterContent>,
     /// Whether the editor will scroll beyond the last line.
@@ -446,6 +448,50 @@ pub struct StickyScrollContent {
     ///
     /// Default: false
     pub enabled: Option<bool>,
+}
+
+/// Colors identifiers by a hash of their text, so that identical names share a color.
+#[with_fallible_options]
+#[derive(Clone, Default, Debug, Serialize, Deserialize, JsonSchema, MergeFrom, PartialEq)]
+pub struct HashHighlightingContent {
+    /// Whether identifiers are colored by a hash of their text.
+    ///
+    /// Default: true
+    pub enabled: Option<bool>,
+
+    /// Syntax theme capture name parts that get hash colors. A capture such as
+    /// `variable.parameter` matches if any dot-separated part is listed here.
+    ///
+    /// Default: ["parameter", "property", "variable"]
+    pub syntax_types: Option<Vec<String>>,
+
+    /// Syntax theme capture names that never get hash colors, even if they match
+    /// `syntax_types`. A name matches itself and its dotted sub-names
+    /// (`variable.special` also ignores `variable.special.self`).
+    ///
+    /// Default: ["variable.special"]
+    pub ignore_syntax_types: Option<Vec<String>>,
+
+    /// Identifiers whose hash color is muted so that very common names stay in the background.
+    ///
+    /// Default: ["self", "this", "_"]
+    pub dimmed_names: Option<Vec<String>>,
+
+    /// Factor in 0.0..=1.0 applied to the chroma of dimmed names.
+    ///
+    /// Default: 0.25
+    pub dimmed_chroma_factor: Option<f32>,
+
+    /// Perceptual lightness (OKLCH L, 0.0..=1.0) of the hash colors. When unset, it is
+    /// chosen from the editor background so that the text stays readable.
+    ///
+    /// Default: null
+    pub lightness: Option<f32>,
+
+    /// Chroma (OKLCH C, roughly 0.0..=0.4) of the hash colors.
+    ///
+    /// Default: 0.13
+    pub chroma: Option<f32>,
 }
 
 /// Minimap related settings

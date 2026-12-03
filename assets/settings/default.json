@@ -693,6 +693,23 @@
       "vertical": true,
     },
   },
+  // Color identifiers by a hash of their text so identical names share a color.
+  "hash_highlighting": {
+    // Whether hash highlighting is enabled.
+    "enabled": true,
+    // Syntax capture name parts that get hash colors.
+    "syntax_types": ["parameter", "property", "variable"],
+    // Syntax capture names that never get hash colors.
+    "ignore_syntax_types": ["variable.special"],
+    // Identifiers with a muted hash color.
+    "dimmed_names": ["self", "this", "_"],
+    // Factor applied to the chroma of dimmed names.
+    "dimmed_chroma_factor": 0.25,
+    // OKLCH lightness of hash colors. `null` picks one from the editor background.
+    "lightness": null,
+    // OKLCH chroma of hash colors.
+    "chroma": 0.13,
+  },
   // Minimap related settings
   "minimap": {
     // When to show the minimap in the editor.

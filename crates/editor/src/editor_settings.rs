@@ -31,6 +31,7 @@ pub struct EditorSettings {
     pub toolbar: Toolbar,
     pub scrollbar: Scrollbar,
     pub minimap: Minimap,
+    pub hash_highlighting: HashHighlighting,
     pub gutter: Gutter,
     pub scroll_beyond_last_line: ScrollBeyondLastLine,
     pub vertical_scroll_margin: f64,
@@ -133,6 +134,17 @@ pub struct Scrollbar {
     pub axes: ScrollbarAxes,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct HashHighlighting {
+    pub enabled: bool,
+    pub syntax_types: Vec<String>,
+    pub ignore_syntax_types: Vec<String>,
+    pub dimmed_names: Vec<String>,
+    pub dimmed_chroma_factor: f32,
+    pub lightness: Option<f32>,
+    pub chroma: f32,
+}
+
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Minimap {
     pub show: ShowMinimap,
@@ -231,6 +243,7 @@ impl Settings for EditorSettings {
         let cursor_animation = editor.cursor_animation.unwrap();
         let scrollbar = editor.scrollbar.unwrap();
         let minimap = editor.minimap.unwrap();
+        let hash_highlighting = editor.hash_highlighting.unwrap();
         let gutter = editor.gutter.unwrap();
         let axes = scrollbar.axes.unwrap();
         let toolbar = editor.toolbar.unwrap();
@@ -279,6 +292,15 @@ impl Settings for EditorSettings {
                     horizontal: axes.horizontal.unwrap(),
                     vertical: axes.vertical.unwrap(),
                 },
+            },
+            hash_highlighting: HashHighlighting {
+                enabled: hash_highlighting.enabled.unwrap(),
+                syntax_types: hash_highlighting.syntax_types.unwrap(),
+                ignore_syntax_types: hash_highlighting.ignore_syntax_types.unwrap(),
+                dimmed_names: hash_highlighting.dimmed_names.unwrap(),
+                dimmed_chroma_factor: hash_highlighting.dimmed_chroma_factor.unwrap(),
+                lightness: hash_highlighting.lightness,
+                chroma: hash_highlighting.chroma.unwrap(),
             },
             minimap: Minimap {
                 show: minimap.show.unwrap(),

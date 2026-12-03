@@ -672,6 +672,51 @@ impl Hsla {
             a: a.clamp(0., 1.),
         }
     }
+
+    /// Adjusts the color by rotating its hue by `shift.h` (a fraction of a full
+    /// turn) and shifting its saturation and lightness according to `shift.s`
+    /// and `shift.l`.
+    ///
+    /// For saturation and lightness, a shift of `0.5` leaves the value
+    /// unchanged, `0.0` maps it to `0.0` and `1.0` maps it to `1.0`, with
+    /// linear interpolation in between. The alpha channel is preserved.
+    ///
+    /// Example:
+    /// ```
+    /// use gpui::hsla;
+    /// let color = hsla(0.7, 0.8, 0.5, 0.7);
+    /// let tinted = color.tint(hsla(0.5, 0.5, 1., 0.));
+    /// assert!((tinted.h - 0.2).abs() < 1e-6);
+    /// assert_eq!(tinted.s, 0.8);
+    /// assert_eq!(tinted.l, 1.0);
+    /// assert_eq!(tinted.a, 0.7);
+    /// ```
+    pub fn tint(&self, shift: Hsla) -> Self {
+        if shift.is_tint_identity() {
+            return *self;
+        }
+
+        fn shift_unit(value: f32, shift: f32) -> f32 {
+            if shift > 0.5 {
+                2.0 * (1.0 - value) * (shift - 0.5) + value
+            } else {
+                2.0 * value * shift
+            }
+            .clamp(0., 1.)
+        }
+
+        Hsla {
+            h: (self.h + shift.h).rem_euclid(1.0),
+            s: shift_unit(self.s, shift.s),
+            l: shift_unit(self.l, shift.l),
+            a: self.a,
+        }
+    }
+
+    /// Whether using this color as a tint shift leaves colors unchanged.
+    pub fn is_tint_identity(&self) -> bool {
+        self.h == 0. && self.s == 0.5 && self.l == 0.5
+    }
 }
 
 impl From<Rgba> for Hsla {
@@ -905,6 +950,14 @@ impl LinearColorStop {
             color: self.color.opacity(factor),
         }
     }
+
+    /// Applies the given tint shift to the color stop's color.
+    pub fn tint(&self, shift: Hsla) -> Self {
+        Self {
+            percentage: self.percentage,
+            color: self.color.tint(shift),
+        }
+    }
 }
 
 impl Background {
@@ -933,6 +986,14 @@ impl Background {
             self.colors[0].opacity(factor),
             self.colors[1].opacity(factor),
         ];
+        background
+    }
+
+    /// Returns a new background with the given tint shift applied.
+    pub fn tint(&self, shift: Hsla) -> Self {
+        let mut background = *self;
+        background.solid = background.solid.tint(shift);
+        background.colors = [self.colors[0].tint(shift), self.colors[1].tint(shift)];
         background
     }
 

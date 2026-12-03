@@ -131,7 +131,7 @@ use std::{
     cmp,
     collections::VecDeque,
     env,
-    hash::Hash,
+    hash::{DefaultHasher, Hash, Hasher},
     path::{Path, PathBuf},
     process::ExitStatus,
     rc::Rc,
@@ -1823,10 +1823,16 @@ impl Workspace {
             .detach();
         }
 
+        cx.observe_global_in::<SettingsStore>(window, |this, window, cx| {
+            this.update_window_tint(window, cx);
+        })
+        .detach();
+
         cx.subscribe_in(&project, window, move |this, _, event, window, cx| {
             match event {
                 project::Event::RemoteIdChanged(_) => {
                     this.update_window_title(window, cx);
+                    this.update_window_tint(window, cx);
                 }
 
                 project::Event::CollaboratorLeft(peer_id) => {
@@ -1835,12 +1841,14 @@ impl Workspace {
 
                 &project::Event::WorktreeRemoved(_) => {
                     this.update_window_title(window, cx);
+                    this.update_window_tint(window, cx);
                     this.serialize_workspace(window, cx);
                     this.update_history(cx);
                 }
 
                 &project::Event::WorktreeAdded(id) => {
                     this.update_window_title(window, cx);
+                    this.update_window_tint(window, cx);
                     if this
                         .project()
                         .read(cx)
@@ -2146,6 +2154,7 @@ impl Workspace {
 
         cx.defer_in(window, move |this, window, cx| {
             this.update_window_title(window, cx);
+            this.update_window_tint(window, cx);
             this.show_initial_notifications(cx);
         });
 
@@ -2533,6 +2542,20 @@ impl Workspace {
 
     pub fn project_group_key(&self, cx: &App) -> ProjectGroupKey {
         self.project.read(cx).project_group_key(cx)
+    }
+
+    fn resolve_project_settings<'a>(&self, cx: &'a App) -> &'a ProjectSettings {
+        let project = self.project().read(cx);
+
+        let location =
+            project
+                .visible_worktrees(cx)
+                .next()
+                .map(|worktree| settings::SettingsLocation {
+                    worktree_id: worktree.read(cx).id(),
+                    path: RelPath::empty(),
+                });
+        ProjectSettings::get(location, cx)
     }
 
     pub fn weak_handle(&self) -> WeakEntity<Self> {
@@ -6948,6 +6971,39 @@ impl Workspace {
         }
 
         self.update_window_title(window, cx);
+        self.update_window_tint(window, cx);
+    }
+
+    fn update_window_tint(&mut self, window: &mut Window, cx: &mut App) {
+        let settings = self.resolve_project_settings(cx);
+        let (hue, saturation, lightness) = if settings.tint_window_by_project {
+            let hue = settings
+                .project_tint_hue
+                .unwrap_or_else(|| self.project_name_hue(cx));
+            (
+                hue,
+                settings.project_tint_saturation,
+                settings.project_tint_lightness,
+            )
+        } else {
+            (0., 0.5, 0.5)
+        };
+        if window.update_tint(hue, saturation, lightness) {
+            window.refresh();
+        }
+    }
+
+    fn project_name_hue(&self, cx: &App) -> f32 {
+        let abs_path = self
+            .project()
+            .read(cx)
+            .visible_worktrees(cx)
+            .map(|worktree| worktree.read(cx).abs_path().to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join(",");
+        let mut hasher = DefaultHasher::new();
+        abs_path.hash(&mut hasher);
+        ((hasher.finish() as f64) / u64::MAX as f64) as f32
     }
 
     /// Whether this workspace may write the platform window's title and edited

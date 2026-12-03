@@ -14,7 +14,7 @@ use util::serde::default_true;
 
 use crate::{
     AllLanguageSettingsContent, DelayMs, ExtendingVec, ParseStatus, ProjectTerminalSettingsContent,
-    RootUserSettings, SaturatingBool, SplicingVec, fallible_options,
+    ProjectTint, RootUserSettings, SaturatingBool, SplicingVec, fallible_options,
 };
 
 #[with_fallible_options]
@@ -85,12 +85,28 @@ pub struct ProjectSettingsContent {
     ///
     /// Default: false
     pub disable_ai: Option<SaturatingBool>,
+    /// Whether to tint the colors of project windows based on the project.
+    ///
+    /// Default: false
+    pub tint_window_by_project: Option<bool>,
+
+    /// Hue of the project window tint, from 0.0 to 1.0.
+    /// When unset, a hue is generated from the project's path.
+    #[schemars(range(min = 0.0, max = 1.0))]
+    pub project_tint_hue: Option<ProjectTint>,
+    /// Saturation shift of the project window tint. 0.5 means no change.
+    #[schemars(range(min = 0.0, max = 1.0))]
+    pub project_tint_saturation: Option<ProjectTint>,
+    /// Lightness shift of the project window tint. 0.5 means no change.
+    #[schemars(range(min = 0.0, max = 1.0))]
+    pub project_tint_lightness: Option<ProjectTint>,
 }
 
 crate::fallible_options::flattened_deserialize!(ProjectSettingsContent {
     sections: { all_languages, worktree },
     options: {
         terminal, context_server_timeout, load_direnv, git_hosting_providers, disable_ai,
+        tint_window_by_project, project_tint_hue, project_tint_saturation, project_tint_lightness,
     },
     defaults: { lsp, dap, context_servers },
 });

@@ -1922,6 +1922,31 @@ impl DisplaySnapshot {
                     .syntax_highlight_id
                     .and_then(|id| editor_style.syntax.get(id).cloned());
 
+                let hash_style = chunk
+                    .hash
+                    .zip(chunk.syntax_highlight_id)
+                    .zip(syntax_highlight_style)
+                    .and_then(|((hash, id), syntax_highlight_style)| {
+                        let name = editor_style.syntax.get_capture_name(id)?;
+                        if !name
+                            .split('.')
+                            .any(|part| matches!(part, "parameter" | "property" | "variable"))
+                        {
+                            return None;
+                        }
+                        let attribute_style = editor_style.syntax.style_for_name("attribute");
+                        let attribute_color = attribute_style.and_then(|style| style.color);
+                        Some(HighlightStyle {
+                            color: Some(gpui::Hsla {
+                                h: hash,
+                                s: attribute_color.map_or(0.9, |color| color.s),
+                                l: attribute_color.map_or(0.8, |color| color.l),
+                                a: 1.0,
+                            }),
+                            ..syntax_highlight_style
+                        })
+                    });
+
                 let chunk_highlight = chunk.highlight_style.map(|chunk_highlight| {
                     HighlightStyle {
                         // For color inlays, blend the color with the editor background
@@ -1973,6 +1998,7 @@ impl DisplaySnapshot {
 
                 let style = [
                     syntax_highlight_style,
+                    hash_style,
                     chunk_highlight,
                     diagnostic_highlight,
                 ]
